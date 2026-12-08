@@ -7,6 +7,7 @@ import { isDefined as _isDefined, isFunction } from '@ts/core/utils/type';
 import eventsEngine from '@ts/events/core/events_engine';
 import { isPointerEvent, isTouchEvent } from '@ts/events/utils/index';
 import type { AxisInstance, ConstantLinesContainer } from '@ts/viz/axes/base_axis';
+import { ChartKeyboardNavigation } from '@ts/viz/chart_components/keyboard_navigation';
 import { LayoutManager } from '@ts/viz/chart_components/layout_manager';
 import type { ScrollBar } from '@ts/viz/chart_components/scroll_bar';
 import type { ChartTracker, PieTracker } from '@ts/viz/chart_components/tracker';
@@ -421,6 +422,7 @@ export interface BaseChart extends DataSourcePluginMembers, TooltipPluginMembers
   _legendDataField: string;
   _legendGroup: SvgElementInstance;
   _legendItemTextField: string;
+  _keyboardNavigation: ChartKeyboardNavigation | null;
   _legend: InstanceType<typeof Legend>;
   _needHandleRenderComplete: boolean;
   _panesBackgroundGroup: SvgElementInstance;
@@ -515,6 +517,7 @@ export class BaseChart extends BaseWidget {
     this._createHtmlStructure();
     this._createLegend();
     this._createTracker();
+    this._keyboardNavigation = new ChartKeyboardNavigation(this);
     this._needHandleRenderComplete = true;
     this.layoutManager = new LayoutManager();
     this._createScrollBar();
@@ -632,6 +635,7 @@ export class BaseChart extends BaseWidget {
 
     disposeObjectsInArray.call(this, 'series');
 
+    disposeObject('_keyboardNavigation');
     disposeObject('_tracker');
     disposeObject('_crosshair');
 
@@ -948,6 +952,7 @@ export class BaseChart extends BaseWidget {
     if (this._seriesElementsDrawn) {
       this._seriesElementsDrawn = false;
       this._drawn();
+      this._keyboardNavigation?.refresh();
       this._renderCompleteHandler();
     }
   }
@@ -1237,6 +1242,15 @@ export class BaseChart extends BaseWidget {
 
   _change_REINIT(): void {
     this._processRefreshData(REINIT_REFRESH_ACTION);
+  }
+
+  _change_ACCESSIBILITY(): void {
+    this._keyboardNavigation?.refresh();
+  }
+
+  _change_DISABLED(): void {
+    super._change_DISABLED();
+    this._change(['ACCESSIBILITY']);
   }
 
   _change_FORCE_DRAWING(): void {
@@ -1652,12 +1666,15 @@ setupWidgetPrototype(BaseChart, {
     customizeLabel: 'REFRESH_SERIES_REINIT',
 
     scrollBar: 'SCROLL_BAR',
+
+    accessibility: 'ACCESSIBILITY',
+    keyboardNavigation: 'ACCESSIBILITY',
   },
 
   _optionChangesOrder: ['ROTATED', 'PALETTE', 'REFRESH_SERIES_REINIT', 'USE_SPIDER_WEB', 'AXES_AND_PANES', 'INIT', 'REINIT', 'DATA_SOURCE', 'REFRESH_SERIES_DATA_INIT', 'DATA_INIT', 'FORCE_DATA_INIT', 'REFRESH_AXES', 'CORRECT_AXIS'],
 
   _customChangesOrder: ['ANIMATION', 'REFRESH_SERIES_FAMILIES', 'FORCE_FIRST_DRAWING', 'FORCE_DRAWING',
-    'FORCE_RENDER', 'VISUAL_RANGE', 'SCROLL_BAR', 'REINIT', 'REFRESH', 'FULL_RENDER'],
+    'FORCE_RENDER', 'VISUAL_RANGE', 'SCROLL_BAR', 'REINIT', 'REFRESH', 'FULL_RENDER', 'ACCESSIBILITY'],
 
   _resetAxesAnimation: noop,
 

@@ -35890,6 +35890,19 @@ declare module DevExpress.viz {
     TPoint extends basePointObject = basePointObject
   > extends BaseWidgetOptions<TComponent> {
     /**
+     * [descr:BaseChartOptions.accessibility]
+     */
+    accessibility?: {
+      /**
+       * [descr:BaseChartOptions.accessibility.customizePointDescription]
+       */
+      customizePointDescription?: ((pointInfo: any) => string) | undefined;
+      /**
+       * [descr:BaseChartOptions.accessibility.description]
+       */
+      description?: string | undefined;
+    };
+    /**
      * [descr:BaseChartOptions.adaptiveLayout]
      */
     adaptiveLayout?: BaseChartAdaptiveLayout;
@@ -35928,6 +35941,15 @@ declare module DevExpress.viz {
      * [descr:BaseChartOptions.dataSource]
      */
     dataSource?: DevExpress.data.DataSourceLike<any> | null;
+    /**
+     * [descr:BaseChartOptions.keyboardNavigation]
+     */
+    keyboardNavigation?: {
+      /**
+       * [descr:BaseChartOptions.keyboardNavigation.enabled]
+       */
+      enabled?: boolean;
+    };
     /**
      * [descr:BaseChartOptions.legend]
      */
@@ -38126,7 +38148,7 @@ declare module DevExpress.viz {
     export type ArgumentAxisClickEvent =
       DevExpress.common.core.events.NativeEventInfo<
         dxChart,
-        MouseEvent | PointerEvent
+        KeyboardEvent | MouseEvent | PointerEvent
       > & {
         /**
          * [descr:_viz_chart_ArgumentAxisClickEvent.argument]
@@ -38980,7 +39002,7 @@ declare module DevExpress.viz {
     export type LegendClickEvent = DevExpress.common.core.events.Cancelable &
       DevExpress.common.core.events.NativeEventInfo<
         dxChart,
-        MouseEvent | PointerEvent
+        KeyboardEvent | MouseEvent | PointerEvent
       > & {
         /**
          * [descr:_viz_chart_LegendClickEvent.target]
@@ -39012,7 +39034,7 @@ declare module DevExpress.viz {
     export type PointClickEvent = DevExpress.common.core.events.Cancelable &
       DevExpress.common.core.events.NativeEventInfo<
         dxChart,
-        MouseEvent | PointerEvent
+        KeyboardEvent | MouseEvent | PointerEvent
       > &
       DevExpress.viz.BaseChart.PointInteractionInfo<chartPointObject>;
     /**
@@ -39100,7 +39122,7 @@ declare module DevExpress.viz {
     export type SeriesClickEvent =
       DevExpress.common.core.events.NativeEventInfo<
         dxChart,
-        MouseEvent | PointerEvent
+        KeyboardEvent | MouseEvent | PointerEvent
       > & {
         /**
          * [descr:_viz_chart_SeriesClickEvent.target]
@@ -42595,7 +42617,7 @@ declare module DevExpress.viz {
     export type LegendClickEvent =
       DevExpress.common.core.events.NativeEventInfo<
         dxPieChart,
-        MouseEvent | PointerEvent
+        KeyboardEvent | MouseEvent | PointerEvent
       > & {
         /**
          * [descr:_viz_pie_chart_LegendClickEvent.target]
@@ -42622,7 +42644,7 @@ declare module DevExpress.viz {
      */
     export type PointClickEvent = DevExpress.common.core.events.NativeEventInfo<
       dxPieChart,
-      MouseEvent | PointerEvent
+      KeyboardEvent | MouseEvent | PointerEvent
     > &
       DevExpress.viz.BaseChart.PointInteractionInfo<piePointObject>;
     /**
@@ -43276,7 +43298,7 @@ declare module DevExpress.viz {
     export type ArgumentAxisClickEvent =
       DevExpress.common.core.events.NativeEventInfo<
         dxPolarChart,
-        MouseEvent | PointerEvent
+        KeyboardEvent | MouseEvent | PointerEvent
       > & {
         /**
          * [descr:_viz_polar_chart_ArgumentAxisClickEvent.argument]
@@ -43711,7 +43733,7 @@ declare module DevExpress.viz {
     export type LegendClickEvent = DevExpress.common.core.events.Cancelable &
       DevExpress.common.core.events.NativeEventInfo<
         dxPolarChart,
-        MouseEvent | PointerEvent
+        KeyboardEvent | MouseEvent | PointerEvent
       > & {
         /**
          * [descr:_viz_polar_chart_LegendClickEvent.target]
@@ -43730,7 +43752,7 @@ declare module DevExpress.viz {
     export type PointClickEvent = DevExpress.common.core.events.Cancelable &
       DevExpress.common.core.events.NativeEventInfo<
         dxPolarChart,
-        MouseEvent | PointerEvent
+        KeyboardEvent | MouseEvent | PointerEvent
       > &
       DevExpress.viz.BaseChart.PointInteractionInfo<polarPointObject>;
     /**
@@ -43762,7 +43784,7 @@ declare module DevExpress.viz {
     export type SeriesClickEvent =
       DevExpress.common.core.events.NativeEventInfo<
         dxPolarChart,
-        MouseEvent | PointerEvent
+        KeyboardEvent | MouseEvent | PointerEvent
       > & {
         /**
          * [descr:_viz_polar_chart_SeriesClickEvent.target]

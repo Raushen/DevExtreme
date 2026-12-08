@@ -144,6 +144,26 @@ export interface BaseChartOptions<
 > extends BaseWidgetOptions<TComponent> {
     /**
      * @docid
+     * @public
+     */
+    accessibility?: {
+      /**
+       * @docid
+       * @type_function_param1 pointInfo:object
+       * @type_function_return string
+       * @default undefined
+       * @notUsedInTheme
+       */
+      customizePointDescription?: ((pointInfo: any) => string) | undefined;
+      /**
+       * @docid
+       * @default undefined
+       * @notUsedInTheme
+       */
+      description?: string | undefined;
+    };
+    /**
+     * @docid
      * @type object
      * @public
      */
@@ -195,6 +215,18 @@ export interface BaseChartOptions<
      * @type Store|DataSource|DataSourceOptions|string|Array<any>|null
      */
     dataSource?: DataSourceLike<any> | null;
+    /**
+     * @docid
+     * @public
+     */
+    keyboardNavigation?: {
+      /**
+       * @docid
+       * @default true
+       * @notUsedInTheme
+       */
+      enabled?: boolean;
+    };
     /**
      * @docid
      * @inherits BaseLegend

@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Доступность dxChart</title>
+<style>
+  body { font: 14px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; background: #f6f7f9; color: #1f1f1f; }
+  header { position: sticky; top: 0; z-index: 10; background: #fff; border-bottom: 1px solid #ddd; padding: 10px 16px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; }
+  .switch a { padding: 4px 10px; border: 1px solid #888; border-radius: 4px; text-decoration: none; color: #1f1f1f; }
+  .switch a[aria-current="page"] { background: #1f1f1f; color: #fff; }
+  .hint { color: #555; font-size: 13px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; padding: 16px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 16px; }
+  .card { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 10px; }
+  .card h2 { font-size: 14px; margin: 0 0 6px; }
+  .chart { height: 300px; }
+  .design { display: none; gap: 12px; align-items: center; font-size: 13px; }
+  .design.shown { display: flex; }
+  aside { position: sticky; top: 64px; align-self: start; background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 10px; max-height: calc(100vh - 96px); display: flex; flex-direction: column; }
+  aside h2 { font-size: 14px; margin: 0 0 6px; }
+  #log { flex: 1; overflow: auto; font: 12px/1.45 ui-monospace, Menlo, monospace; margin: 0; padding: 0; list-style: none; }
+  #log li { border-bottom: 1px dashed #e3e3e3; padding: 3px 0; white-space: pre-wrap; }
+  #log .focus { color: #0b57d0; }
+  #log .speech { color: #1a7f37; }
+  #log .event { color: #8a4b00; }
+  button.edge { margin: 8px 16px; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } aside { position: static; max-height: 360px; } .cards { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Доступность dxChart и dxPieChart</h1>
+  <nav class="switch" aria-label="Сборка">
+    <a id="link-base" href="?build=base">Исходный вид (main)</a>
+    <a id="link-spike" href="?build=spike">Реализация</a>
+  </nav>
+  <div class="design" id="design">
+    <label>Тема <select id="viz-theme"><option>generic.light</option><option>generic.dark</option><option>generic.contrast</option><option>generic.darkmoon</option><option>generic.greenmist</option><option>material.blue.light</option><option>material.blue.dark</option><option>fluent-next.blue.light</option><option>fluent-next.blue.dark</option></select></label>
+  </div>
+  <span class="hint">Tab — войти в график, стрелки — точки и серии, Home/End, Enter/пробел — клик, Shift+Enter — аргумент, Ctrl+Enter — серия, Esc — сброс. Следующий Tab — легенда.</span>
+</header>
+<button class="edge" id="before">Кнопка перед графиками</button>
+<main>
+  <div class="cards" id="cards"></div>
+  <aside>
+    <h2>Что получит программа чтения с экрана</h2>
+    <ul id="log" aria-hidden="true"></ul>
+  </aside>
+</main>
+<button class="edge" id="after">Кнопка после графиков</button>
+<script>
+  const build = new URLSearchParams(location.search).get('build') === 'spike' ? 'spike' : 'base';
+  document.getElementById(`link-${build}`).setAttribute('aria-current', 'page');
+  document.title = `${build === 'spike' ? 'Реализация' : 'Исходный вид'} — доступность dxChart`;
+  const bundle = build === 'spike' ? '../js/dx.all.debug.js' : '../js-base/dx.all.debug.js';
+  const script = document.createElement('script');
+  script.src = bundle;
+  script.onload = () => {
+    window.initCharts();
+    setupThemeSwitch();
+  };
+
+  function setupThemeSwitch() {
+    const params = new URLSearchParams(location.search);
+    const themeSelect = document.getElementById('viz-theme');
+    themeSelect.value = params.get('theme') || 'generic.light';
+    const applyTheme = () => {
+      DevExpress.viz.currentTheme(themeSelect.value);
+      DevExpress.viz.refreshTheme();
+      const background = window.chartInstances.line._themeManager.getOptions('containerBackgroundColor');
+      document.querySelectorAll('.card').forEach((card) => { card.style.background = background; });
+    };
+    themeSelect.addEventListener('change', () => {
+      applyTheme();
+      params.set('theme', themeSelect.value);
+      history.replaceState(null, '', `?${params}`);
+    });
+    if (themeSelect.value !== 'generic.light') {
+      applyTheme();
+    }
+    document.getElementById('design').classList.add('shown');
+  }
+  document.head.appendChild(script);
+
+  const logList = document.getElementById('log');
+  function log(kind, text) {
+    const item = document.createElement('li');
+    item.className = kind;
+    const prefix = { focus: 'Фокус', speech: 'Озвучка', event: 'Событие' }[kind];
+    item.textContent = `${prefix}: ${text}`;
+    logList.prepend(item);
+    while (logList.children.length > 200) logList.lastChild.remove();
+  }
+  window.readLog = () => [...logList.children].reverse().map((item) => item.textContent);
+
+  document.addEventListener('focusin', (event) => {
+    const target = event.target;
+    const role = target.getAttribute('role') || target.tagName.toLowerCase();
+    const name = target.getAttribute('aria-label') || target.textContent.trim().slice(0, 80);
+    const description = target.getAttribute('aria-description');
+    const roleDescription = target.getAttribute('aria-roledescription');
+    log('focus', `${role}${roleDescription ? ` (${roleDescription})` : ''} «${name}»${description ? `\n  описание: ${description}` : ''}`);
+  });
+
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'];
+  const energy = [
+    { month: 'Jan', hydro: 59.8, oil: 21.4, gas: 30.1, coal: 12.2 },
+    { month: 'Feb', hydro: 74.2, oil: 30.6, gas: 33.4, coal: 14.8 },
+    { month: 'Mar', hydro: 59.1, oil: 33.2, gas: 35.9, coal: 11.3 },
+    { month: 'Apr', hydro: 80.3, oil: 25.1, gas: 28.4, coal: 13.6 },
+    { month: 'May', hydro: 70.5, oil: 29.0, gas: 31.2, coal: 15.1 },
+    { month: 'Jun', hydro: 66.7, oil: 27.3, gas: 29.8, coal: 12.9 },
+  ];
+  const energySeries = [
+    { valueField: 'hydro', name: 'Hydro' },
+    { valueField: 'oil', name: 'Oil' },
+    { valueField: 'gas', name: 'Gas' },
+  ];
+  const marketShare = [
+    { region: 'Asia', share: 4119626293 },
+    { region: 'Africa', share: 1012956064 },
+    { region: 'Northern America', share: 344124520 },
+    { region: 'Latin America', share: 590946440 },
+    { region: 'Europe', share: 727082222 },
+    { region: 'Oceania', share: 35104756 },
+  ];
+  const doughnutData = [
+    { country: 'USA', y2020: 28, y2024: 31 },
+    { country: 'China', y2020: 22, y2024: 25 },
+    { country: 'Germany', y2020: 12, y2024: 10 },
+    { country: 'Japan', y2020: 9, y2024: 8 },
+  ];
+  const bubbleData = [
+    { gdp: 63.4, life: 78.5, population: 331, country: 'USA' },
+    { gdp: 46.2, life: 81.3, population: 83, country: 'Germany' },
+    { gdp: 40.1, life: 84.6, population: 125, country: 'Japan' },
+    { gdp: 10.5, life: 77.1, population: 1412, country: 'China' },
+    { gdp: 2.3, life: 69.7, population: 1408, country: 'India' },
+    { gdp: 6.8, life: 75.9, population: 214, country: 'Brazil' },
+  ];
+
+  function selectionHandlers(name) {
+    return {
+      onPointClick(e) {
+        log('event', `${name}: pointClick → ${e.target.argument}`);
+        if (e.target.isSelected()) e.target.clearSelection(); else e.target.select();
+      },
+      onSeriesClick(e) { log('event', `${name}: seriesClick → ${e.target.name}`); },
+      onArgumentAxisClick(e) { log('event', `${name}: argumentAxisClick → ${e.argument}`); },
+      onLegendClick(e) {
+        const series = e.target;
+        if (series && typeof series.isVisible === 'function') {
+          log('event', `${name}: legendClick → ${series.name}`);
+          if (series.isVisible()) series.hide(); else series.show();
+        } else {
+          log('event', `${name}: legendClick → ${e.target}`);
+          const point = e.points && e.points[0];
+          if (point) { if (point.isVisible()) point.hide(); else point.show(); }
+        }
+      },
+    };
+  }
+
+  const charts = [
+    { id: 'line', title: 'Line', widget: 'dxChart', options: { dataSource: energy, commonSeriesSettings: { argumentField: 'month', type: 'line' }, series: energySeries, title: 'Energy production, TWh', argumentAxis: { title: 'Month' }, valueAxis: { title: 'TWh' }, export: { enabled: true }, onExporting: (e) => { log('event', `Line: export ${e.format} (отменён страницей)`); e.cancel = true; } } },
+    { id: 'line-markerless', title: 'Spline без маркеров', widget: 'dxChart', options: { dataSource: energy, commonSeriesSettings: { argumentField: 'month', type: 'spline', point: { visible: false } }, series: energySeries.slice(0, 2), title: 'Energy production, TWh' } },
+    { id: 'bar', title: 'Bar (рядом)', widget: 'dxChart', options: { dataSource: energy, commonSeriesSettings: { argumentField: 'month', type: 'bar' }, series: energySeries, title: 'Energy production, TWh', valueAxis: { title: 'TWh' } } },
+    { id: 'stackedbar', title: 'Stacked bar', widget: 'dxChart', options: { dataSource: energy, commonSeriesSettings: { argumentField: 'month', type: 'stackedbar' }, series: energySeries, title: 'Energy production, TWh' } },
+    { id: 'rotated', title: 'Bar, rotated: true', widget: 'dxChart', options: { dataSource: energy.slice(0, 4), rotated: true, commonSeriesSettings: { argumentField: 'month', type: 'bar' }, series: energySeries.slice(0, 2), title: 'Energy production, TWh' } },
+    { id: 'area', title: 'Area', widget: 'dxChart', options: { dataSource: energy, commonSeriesSettings: { argumentField: 'month', type: 'area' }, series: energySeries.slice(0, 2), title: 'Energy production, TWh' } },
+    { id: 'pie', title: 'Pie', widget: 'dxPieChart', options: { dataSource: marketShare, series: { argumentField: 'region', valueField: 'share', label: { visible: true, customizeText: (arg) => arg.percentText } }, title: 'World population by region', tooltip: { enabled: true, format: 'fixedPoint' } } },
+    { id: 'pie-anticlockwise', title: 'Pie, segmentsDirection: anticlockwise', widget: 'dxPieChart', options: { dataSource: marketShare, segmentsDirection: 'anticlockwise', series: { argumentField: 'region', valueField: 'share' }, title: 'World population by region', tooltip: { enabled: true, format: 'fixedPoint' } } },
+    { id: 'doughnut', title: 'Doughnut, две серии', widget: 'dxPieChart', options: { type: 'doughnut', dataSource: doughnutData, series: [{ argumentField: 'country', valueField: 'y2020', name: '2020' }, { argumentField: 'country', valueField: 'y2024', name: '2024' }], title: 'Market share, %', tooltip: { enabled: true } } },
+    { id: 'bubble', title: 'Bubble', widget: 'dxChart', options: { dataSource: bubbleData, commonSeriesSettings: { type: 'bubble' }, series: [{ argumentField: 'gdp', valueField: 'life', sizeField: 'population', tagField: 'country', name: 'Countries' }], title: 'GDP vs life expectancy', argumentAxis: { title: 'GDP per capita, k$' }, valueAxis: { title: 'Life expectancy' }, accessibility: { description: 'Bubble chart: GDP per capita against life expectancy, bubble size is population', customizePointDescription: (info) => `${info.point.tag}: GDP ${info.argumentText}k$, life expectancy ${info.valueText}, population ${info.size}` } } },
+  ];
+
+  const otherComponents = [
+    { id: 'polar', title: 'PolarChart', widget: 'dxPolarChart', options: { dataSource: energy, commonSeriesSettings: { argumentField: 'month', type: 'bar' }, series: energySeries.slice(0, 2), title: 'Energy production, TWh', animation: { enabled: false } } },
+    { id: 'rangeselector', title: 'RangeSelector', widget: 'dxRangeSelector', options: { dataSource: energy, chart: { series: { argumentField: 'month', valueField: 'hydro' } }, scale: { valueType: 'string' }, title: 'Select months' } },
+    { id: 'bargauge', title: 'BarGauge', widget: 'dxBarGauge', options: { startValue: 0, endValue: 100, values: [59.8, 21.4, 30.1], label: { format: 'fixedPoint' }, title: 'Energy, TWh' } },
+    { id: 'circulargauge', title: 'CircularGauge', widget: 'dxCircularGauge', options: { scale: { startValue: 0, endValue: 100 }, value: 59.8, title: 'Hydro, TWh' } },
+    { id: 'sparkline', title: 'Sparkline', widget: 'dxSparkline', options: { dataSource: energy, argumentField: 'month', valueField: 'hydro', type: 'line' } },
+    { id: 'sankey', title: 'Sankey', widget: 'dxSankey', options: { dataSource: [{ source: 'Hydro', target: 'Grid', weight: 59.8 }, { source: 'Oil', target: 'Grid', weight: 21.4 }, { source: 'Grid', target: 'Homes', weight: 50 }, { source: 'Grid', target: 'Industry', weight: 31.2 }], sourceField: 'source', targetField: 'target', weightField: 'weight', title: 'Energy flow' } },
+  ];
+
+  window.initCharts = () => {
+    const cards = document.getElementById('cards');
+    window.chartInstances = {};
+    charts.forEach(({ id, title, widget, options }) => {
+      const card = document.createElement('section');
+      card.className = 'card';
+      card.innerHTML = `<h2>${title}</h2><div class="chart" id="chart-${id}"></div>`;
+      cards.appendChild(card);
+      const element = card.querySelector('.chart');
+      const Widget = DevExpress.viz[widget];
+      window.chartInstances[id] = new Widget(element, {
+        animation: { enabled: false },
+        legend: { visible: true },
+        tooltip: { enabled: true, format: { type: 'fixedPoint', precision: 1 } },
+        ...selectionHandlers(title),
+        ...options,
+      });
+      new MutationObserver(() => {
+        const region = element.querySelector('.dx-chart-live-region');
+        const text = region && region.textContent.trim();
+        if (text) log('speech', text);
+      }).observe(element, { childList: true, characterData: true, subtree: true, attributeFilter: ['data-none'] });
+    });
+    const otherHeader = document.createElement('h2');
+    otherHeader.textContent = 'Другие компоненты из родительской карточки (реализация их не меняет, кроме PolarChart; клавиатурное меню экспорта общее для всех, но здесь экспорт у них выключен)';
+    otherHeader.style.cssText = 'grid-column: 1 / -1; font-size: 15px; margin: 8px 0 0;';
+    cards.appendChild(otherHeader);
+    otherComponents.forEach(({ id, title, widget, options }) => {
+      const card = document.createElement('section');
+      card.className = 'card';
+      card.innerHTML = `<h2>${title}</h2><div class="chart" id="chart-${id}"></div>`;
+      cards.appendChild(card);
+      window.chartInstances[id] = new DevExpress.viz[widget](card.querySelector('.chart'), options);
+    });
+    window.ready = true;
+  };
+</script>
+</body>
+</html>

@@ -221,11 +221,15 @@
   ];
 
   function observeSpeech(element) {
+    let spokenText = '';
     new MutationObserver(() => {
       const region = element.querySelector('[aria-live]');
-      const text = region && region.textContent.trim();
-      if (text) log('speech', text);
-    }).observe(element, { childList: true, characterData: true, subtree: true, attributeFilter: ['data-none'] });
+      const text = region ? region.textContent : '';
+      if (text !== spokenText) {
+        spokenText = text;
+        if (text.trim()) log('speech', text.trim());
+      }
+    }).observe(element, { childList: true, characterData: true, subtree: true });
   }
 
   window.initCharts = () => {

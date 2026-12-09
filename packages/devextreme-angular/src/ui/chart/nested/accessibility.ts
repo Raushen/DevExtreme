@@ -32,6 +32,14 @@ export class DxoChartAccessibilityComponent extends NestedOption implements OnDe
     }
 
     @Input()
+    get customizeSeriesDescription(): ((seriesInfo: { seriesColor: string, seriesIndex: number, seriesName: any }) => string) | undefined {
+        return this._getOption('customizeSeriesDescription');
+    }
+    set customizeSeriesDescription(value: ((seriesInfo: { seriesColor: string, seriesIndex: number, seriesName: any }) => string) | undefined) {
+        this._setOption('customizeSeriesDescription', value);
+    }
+
+    @Input()
     get description(): string | undefined {
         return this._getOption('description');
     }

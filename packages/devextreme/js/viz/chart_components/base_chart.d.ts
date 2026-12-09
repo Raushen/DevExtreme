@@ -160,6 +160,12 @@ export interface BaseChartOptions<
        * @default undefined
        * @notUsedInTheme
        */
+      customizeSeriesDescription?: ((seriesInfo: { seriesName?: any; seriesIndex?: number; seriesColor?: string }) => string) | undefined;
+      /**
+       * @docid
+       * @default undefined
+       * @notUsedInTheme
+       */
       description?: string | undefined;
     };
     /**
@@ -215,18 +221,6 @@ export interface BaseChartOptions<
      * @type Store|DataSource|DataSourceOptions|string|Array<any>|null
      */
     dataSource?: DataSourceLike<any> | null;
-    /**
-     * @docid
-     * @public
-     */
-    keyboardNavigation?: {
-      /**
-       * @docid
-       * @default true
-       * @notUsedInTheme
-       */
-      enabled?: boolean;
-    };
     /**
      * @docid
      * @inherits BaseLegend

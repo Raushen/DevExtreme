@@ -290,10 +290,10 @@ export class DxChartComponent extends DxComponent implements OnDestroy, OnChange
      * [descr:BaseChartOptions.accessibility]
      */
     @Input()
-    get accessibility(): { customizePointDescription?: ((pointInfo: any) => string) | undefined, description?: string | undefined } {
+    get accessibility(): { customizePointDescription?: ((pointInfo: any) => string) | undefined, customizeSeriesDescription?: ((seriesInfo: { seriesColor: string, seriesIndex: number, seriesName: any }) => string) | undefined, description?: string | undefined } {
         return this._getOption('accessibility');
     }
-    set accessibility(value: { customizePointDescription?: ((pointInfo: any) => string) | undefined, description?: string | undefined }) {
+    set accessibility(value: { customizePointDescription?: ((pointInfo: any) => string) | undefined, customizeSeriesDescription?: ((seriesInfo: { seriesColor: string, seriesIndex: number, seriesName: any }) => string) | undefined, description?: string | undefined }) {
         this._setOption('accessibility', value);
     }
 
@@ -562,7 +562,7 @@ export class DxChartComponent extends DxComponent implements OnDestroy, OnChange
     }
 
     /**
-     * [descr:BaseChartOptions.keyboardNavigation]
+     * [descr:BaseWidgetOptions.keyboardNavigation]
      */
     @Input()
     get keyboardNavigation(): { enabled?: boolean } {
@@ -988,7 +988,7 @@ export class DxChartComponent extends DxComponent implements OnDestroy, OnChange
     /**
      * This member supports the internal infrastructure and is not intended to be used directly from your code.
      */
-    @Output() accessibilityChange: EventEmitter<{ customizePointDescription?: ((pointInfo: any) => string) | undefined, description?: string | undefined }>;
+    @Output() accessibilityChange: EventEmitter<{ customizePointDescription?: ((pointInfo: any) => string) | undefined, customizeSeriesDescription?: ((seriesInfo: { seriesColor: string, seriesIndex: number, seriesName: any }) => string) | undefined, description?: string | undefined }>;
 
     /**
      * This member supports the internal infrastructure and is not intended to be used directly from your code.

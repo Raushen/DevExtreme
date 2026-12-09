@@ -9,8 +9,9 @@ import dxChart from 'viz/chart';
 import dxPieChart from 'viz/pie_chart';
 import dxPolarChart from 'viz/polar_chart';
 
-const LIVE_REGION_SELECTOR = '.dx-chart-live-region';
+const LIVE_REGION_SELECTOR = '.dxc-live-region';
 const FOCUS_RING_SELECTOR = '.dxc-focus-ring';
+const TOOLTIP_SELECTOR = '.dxc-tooltip';
 const LEGEND_SELECTOR = '.dxc-legend';
 const LEGEND_ITEM_SELECTOR = '.dxc-legend [role="button"]';
 const EXPORT_BUTTON_SELECTOR = '.dx-export-menu-button';
@@ -22,6 +23,7 @@ const EDGE_SEARCH_STEP = 0.25;
 const EDGE_SEARCH_LIMIT = 200;
 const EDGE_TOLERANCE = 0.5;
 const RIGHT = { x: 1, y: 0 };
+const DOWN = { x: 0, y: 1 };
 const LEFT = { x: -1, y: 0 };
 const DOWN_RIGHT = { x: Math.SQRT1_2, y: Math.SQRT1_2 };
 const ROOM_AROUND_PIE = { top: 20, bottom: 20, left: 20, right: 20 };
@@ -33,6 +35,11 @@ const MONTHLY_DATA = [
     { month: 'Feb', sales: 2, costs: 5 },
     { month: 'Mar', sales: 3, costs: 6 },
 ];
+
+const HALF_YEAR_DATA = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'].map((month, index) => ({ month, sales: index + 1 }));
+const RAISED_HALF_YEAR_DATA = HALF_YEAR_DATA.map(({ month, sales }) => ({ month, sales: sales * 10 }));
+const SCROLL_BAR_SELECTOR = '.dxc-scroll-bar rect';
+const SCROLL_BAR_ATTRIBUTES = ['tabindex', 'role', 'aria-orientation', 'aria-label', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'aria-valuetext'];
 
 const SALES_SERIES = { valueField: 'sales', name: 'Sales' };
 const COSTS_SERIES = { valueField: 'costs', name: 'Costs' };
@@ -72,6 +79,31 @@ const moduleSetup = {
         return new dxPolarChart(this.$container, $.extend({
             animation: { enabled: false }
         }, options));
+    },
+    createScrollableChart: function(options) {
+        return this.createChart($.extend({
+            dataSource: HALF_YEAR_DATA,
+            scrollBar: { visible: true },
+            zoomAndPan: { argumentAxis: 'pan' },
+            argumentAxis: { visualRange: ['Jan', 'Feb'] }
+        }, options));
+    },
+    getScrollBar: function() {
+        return this.$container.find(SCROLL_BAR_SELECTOR).get(0);
+    },
+    getArgumentRange: function(chart) {
+        const { startValue, endValue } = chart.getArgumentAxis().visualRange();
+        return { startValue, endValue };
+    },
+    getAttributes: function(element, names) {
+        return names.reduce((attributes, name) => $.extend(attributes, { [name]: element.getAttribute(name) }), {});
+    },
+    findKeyboardEvent: function(event) {
+        let current = event;
+        while(current && !(current instanceof KeyboardEvent)) {
+            current = current.originalEvent;
+        }
+        return current;
     },
     getChartElement: function() {
         return this.$container.get(0);
@@ -224,6 +256,92 @@ QUnit.test('label is the title until the chart is focused, then the generated su
     );
 });
 
+QUnit.test('summary names every value axis with its title and range', function(assert) {
+    this.createChart({
+        series: [SALES_SERIES, $.extend({ axis: 'costs' }, COSTS_SERIES)],
+        valueAxis: [
+            { title: 'Units', visualRange: [0, 10] },
+            { name: 'costs', position: 'right', title: 'Dollars', visualRange: [0, 100] }
+        ]
+    });
+
+    this.focusChart();
+
+    assert.strictEqual(
+        this.getChartElement().getAttribute('aria-label'),
+        'Chart. Type: line. Series (2): Sales, Costs. Argument axis, from Jan to Mar. Value axis Units, from 0 to 10. Value axis Dollars, from 0 to 100'
+    );
+});
+
+QUnit.test('summary keeps the point values that bound a value range fitted to the visible points', function(assert) {
+    this.createChart({
+        dataSource: [1.1, 7.37, 3.9, 12.2, 5.05, 9.4].map((sales, index) => ({ month: HALF_YEAR_DATA[index].month, sales })),
+        argumentAxis: { visualRange: ['Feb', 'Apr'] }
+    });
+
+    this.focusChart();
+
+    assert.strictEqual(
+        this.getChartElement().getAttribute('aria-label'),
+        'Chart. Type: line. Series (1): Sales. Argument axis, from Feb to Apr. Value axis, from 3.9 to 12.2'
+    );
+});
+
+QUnit.test('summary of a numeric chart with a single point reads its argument and value as the axis ranges', function(assert) {
+    this.createChart({ dataSource: [{ month: 5, sales: 3 }] });
+
+    this.focusChart();
+
+    assert.strictEqual(
+        this.getChartElement().getAttribute('aria-label'),
+        'Chart. Type: line. Series (1): Sales. Argument axis, from 5 to 5. Value axis, from 3 to 3'
+    );
+});
+
+QUnit.test('summary reads the range bounds set in code when they are as precise as one digit finer than the label step', function(assert) {
+    this.createChart({
+        dataSource: Array.from({ length: 30 }, (_, index) => ({ month: index / 100, sales: index })),
+        argumentAxis: { visualRange: [0.031, 0.177] }
+    });
+
+    this.focusChart();
+
+    const summary = this.getChartElement().getAttribute('aria-label');
+    assert.ok(summary.includes('. Argument axis, from 0.031 to 0.177.'), summary);
+});
+
+QUnit.test('summary of a logarithmic value axis reads the range bounds unrounded', function(assert) {
+    this.createChart({
+        dataSource: [0.001, 0.1, 10, 1000].map((sales, index) => ({ month: HALF_YEAR_DATA[index].month, sales })),
+        valueAxis: { type: 'logarithmic', visualRange: [0.002, 500] }
+    });
+
+    this.focusChart();
+
+    assert.strictEqual(
+        this.getChartElement().getAttribute('aria-label'),
+        'Chart. Type: line. Series (1): Sales. Argument axis, from Jan to Apr. Value axis, from 0.002 to 500'
+    );
+});
+
+QUnit.test('summary of a chart with two panes names the value axis of each pane', function(assert) {
+    this.createChart({
+        panes: [{ name: 'top' }, { name: 'bottom' }],
+        series: [$.extend({ pane: 'top' }, SALES_SERIES), $.extend({ pane: 'bottom' }, COSTS_SERIES)],
+        valueAxis: [
+            { pane: 'top', title: 'Units', visualRange: [0, 10], label: { format: { type: 'fixedPoint', precision: 0 } } },
+            { pane: 'bottom', title: 'Dollars', visualRange: [0, 100], label: { format: { type: 'fixedPoint', precision: 0 } } }
+        ]
+    });
+
+    this.focusChart();
+
+    assert.strictEqual(
+        this.getChartElement().getAttribute('aria-label'),
+        'Chart. Type: line. Series (2): Sales, Costs. Argument axis, from Jan to Mar. Value axis Units, from 0 to 10. Value axis Dollars, from 0 to 100'
+    );
+});
+
 QUnit.test('label of a chart without a title is the default chart name', function(assert) {
     this.createChart();
 
@@ -286,6 +404,45 @@ QUnit.test('ArrowDown and ArrowUp move between series at the same argument', fun
     ]);
 });
 
+QUnit.test('points without a value are skipped and not counted', function(assert) {
+    this.createChart({ dataSource: [{ month: 'Jan', sales: 1 }, { month: 'Feb', sales: null }, { month: 'Mar', sales: 3 }] });
+    this.focusChart();
+
+    assert.deepEqual(this.pressKeys(['right', 'right', 'left']), [
+        'Sales, Jan, 1, 1 of 2',
+        'Sales, Mar, 3, 2 of 2',
+        'Sales, Jan, 1, 1 of 2',
+    ]);
+});
+
+QUnit.test('ArrowDown and ArrowUp skip a hidden series', function(assert) {
+    this.createChart({
+        dataSource: MONTHLY_DATA.map((item) => $.extend({ profit: item.costs - item.sales }, item)),
+        series: [SALES_SERIES, $.extend({ visible: false }, COSTS_SERIES), { valueField: 'profit', name: 'Profit' }]
+    });
+    this.focusChart();
+
+    assert.deepEqual(this.pressKeys(['right', 'down', 'up']), [
+        'Sales, Jan, 1, 1 of 3',
+        'Profit, Jan, 3, 1 of 3',
+        'Sales, Jan, 1, 1 of 3',
+    ]);
+});
+
+QUnit.test('ArrowDown skips a series hidden after the chart was drawn', function(assert) {
+    const chart = this.createChart({
+        dataSource: MONTHLY_DATA.map((item) => $.extend({ profit: item.costs - item.sales }, item)),
+        series: [SALES_SERIES, COSTS_SERIES, { valueField: 'profit', name: 'Profit' }]
+    });
+    chart.getAllSeries()[1].hide();
+    this.focusChart();
+
+    assert.deepEqual(this.pressKeys(['right', 'down']), [
+        'Sales, Jan, 1, 1 of 3',
+        'Profit, Jan, 3, 1 of 3',
+    ]);
+});
+
 QUnit.test('rotated chart: ArrowDown moves along the argument axis, ArrowRight moves between series', function(assert) {
     this.createChart({ rotated: true, series: [SALES_SERIES, COSTS_SERIES] });
     this.focusChart();
@@ -295,6 +452,52 @@ QUnit.test('rotated chart: ArrowDown moves along the argument axis, ArrowRight m
     assert.deepEqual(announcements.slice(0, 2).map((text) => text.split(', ')[0]), ['Sales', 'Sales'], 'ArrowDown stays in the series');
     assert.notStrictEqual(announcements[0], announcements[1], 'ArrowDown moves to another point');
     assert.strictEqual(announcements[2].split(', ')[0], 'Costs', 'ArrowRight moves to the next series');
+});
+
+QUnit.test('inverted argument axis: arrows follow the points on the screen, starting from the left one', function(assert) {
+    this.createChart({ argumentAxis: { inverted: true } });
+    this.focusChart();
+    const getRingLeft = () => this.$container.find(FOCUS_RING_SELECTOR).get(0).getBoundingClientRect().left;
+
+    const firstAnnouncement = this.pressKeys(['right'])[0];
+    const firstLeft = getRingLeft();
+    const secondAnnouncement = this.pressKeys(['right'])[0];
+
+    assert.strictEqual(firstAnnouncement, 'Sales, Mar, 3, 1 of 3', 'the leftmost point comes first');
+    assert.strictEqual(secondAnnouncement, 'Sales, Feb, 2, 2 of 3', 'ArrowRight moves to the next point on the right');
+    assert.ok(getRingLeft() > firstLeft, 'the ring moved right');
+});
+
+QUnit.test('right-to-left chart: ArrowRight moves the focus to the right, as the axis is drawn', function(assert) {
+    this.createChart({ rtlEnabled: true });
+    this.focusChart();
+    const getRingLeft = () => this.$container.find(FOCUS_RING_SELECTOR).get(0).getBoundingClientRect().left;
+
+    this.pressKey('right');
+    const firstLeft = getRingLeft();
+    this.pressKey('right');
+    const secondLeft = getRingLeft();
+    this.pressKey('left');
+
+    assert.ok(secondLeft > firstLeft, 'ArrowRight moved the ring right');
+    assert.strictEqual(getRingLeft(), firstLeft, 'ArrowLeft moved it back');
+});
+
+QUnit.test('Space raises onPointClick like Enter, and a point selected there is announced as selected', function(assert) {
+    const onPointClick = sinon.spy((e) => e.target.select());
+    this.createChart({ onPointClick });
+    this.focusChart();
+
+    const announcements = this.pressKeys(['right', 'space', 'right', 'left']);
+
+    assert.strictEqual(onPointClick.callCount, 1, 'one click');
+    assert.strictEqual(onPointClick.lastCall.args[0].target.argument, 'Jan', 'clicked point');
+    assert.deepEqual(announcements, [
+        'Sales, Jan, 1, 1 of 3',
+        'Sales, Jan, 1, selected, 1 of 3',
+        'Sales, Feb, 2, 2 of 3',
+        'Sales, Jan, 1, selected, 1 of 3',
+    ]);
 });
 
 QUnit.test('Escape removes the focus ring, the next arrow key shows it again', function(assert) {
@@ -385,6 +588,54 @@ QUnit.test('customizePointDescription returning an empty string keeps the defaul
     assert.strictEqual(customizePointDescription.lastCall.args[0].argumentText, 'Jan', 'callback gets the point texts');
 });
 
+QUnit.test('customizeSeriesDescription is announced when focus enters a series, not on the next points of the same series', function(assert) {
+    this.createChart({
+        series: [SALES_SERIES, COSTS_SERIES],
+        accessibility: {
+            customizeSeriesDescription: (seriesInfo) => `${seriesInfo.seriesName} for the first quarter`
+        }
+    });
+    this.focusChart();
+
+    assert.deepEqual(this.pressKeys(['right', 'right', 'down', 'up']), [
+        'Sales for the first quarter. Sales, Jan, 1, 1 of 3',
+        'Sales, Feb, 2, 2 of 3',
+        'Costs for the first quarter. Costs, Feb, 5, 2 of 3',
+        'Sales for the first quarter. Sales, Feb, 2, 2 of 3',
+    ]);
+});
+
+QUnit.test('customizeSeriesDescription is announced again after Escape cleared the point', function(assert) {
+    this.createChart({
+        accessibility: { customizeSeriesDescription: () => 'Monthly sales' }
+    });
+    this.focusChart();
+
+    assert.deepEqual(this.pressKeys(['right', 'escape', 'right']), [
+        'Monthly sales. Sales, Jan, 1, 1 of 3',
+        'Monthly sales. Sales, Jan, 1, 1 of 3',
+        'Monthly sales. Sales, Jan, 1, 1 of 3 ',
+    ]);
+});
+
+QUnit.test('customizeSeriesDescription gets the series name, index and color', function(assert) {
+    const customizeSeriesDescription = sinon.stub().returns('');
+    this.createChart({
+        series: [SALES_SERIES, $.extend({ color: '#123456' }, COSTS_SERIES)],
+        accessibility: { customizeSeriesDescription }
+    });
+    this.focusChart();
+
+    this.pressKeys(['right', 'down']);
+
+    assert.deepEqual(
+        customizeSeriesDescription.lastCall.args[0],
+        { seriesName: 'Costs', seriesIndex: 1, seriesColor: '#123456' }
+    );
+    assert.strictEqual(customizeSeriesDescription.lastCall.thisValue, customizeSeriesDescription.lastCall.args[0], 'the series info is also this');
+    assert.strictEqual(this.getAnnouncement(), 'Costs, Jan, 4, 1 of 3', 'an empty description adds nothing');
+});
+
 QUnit.test('announcements are taken from the localization dictionary', function(assert) {
     const locale = localization.locale();
     localization.loadMessages({ it: { 'vizChart-pointPosition': 'punto {0} di {1}' } });
@@ -408,6 +659,16 @@ QUnit.test('pie: ArrowRight goes clockwise and wraps around', function(assert) {
     const arguments_ = this.pressKeys(['right', 'right', 'right', 'right']).map((text) => text.split(':')[0]);
 
     assert.deepEqual(arguments_, ['Jan', 'Feb', 'Mar', 'Jan']);
+});
+
+QUnit.test('pie: slices without a value are skipped and not counted', function(assert) {
+    this.createPieChart({ dataSource: [{ month: 'Jan', sales: 1 }, { month: 'Feb', sales: null }, { month: 'Mar', sales: 3 }] });
+    this.focusChart();
+
+    const announcements = this.pressKeys(['right', 'right', 'right']);
+
+    assert.deepEqual(announcements.map((text) => text.split(':')[0]), ['Jan', 'Mar', 'Jan'], 'Feb is skipped');
+    assert.ok(announcements[1].endsWith('2 of 2'), announcements[1]);
 });
 
 QUnit.test('pie with segmentsDirection anticlockwise: ArrowRight still goes clockwise', function(assert) {
@@ -459,6 +720,16 @@ QUnit.test('legend items are buttons named after the series, only the first one 
     assert.deepEqual(items.map((item) => item.getAttribute('tabindex')), ['0', '-1'], 'item tab order');
 });
 
+QUnit.test('turning keyboardNavigation.enabled off takes the legend items out of the tab order', function(assert) {
+    const chart = this.createChart({ series: [SALES_SERIES, COSTS_SERIES] });
+    assert.strictEqual(this.getLegendItems().length, 2, 'legend buttons while enabled');
+
+    chart.option('keyboardNavigation.enabled', false);
+
+    assert.strictEqual(this.$container.find(LEGEND_SELECTOR).find('[tabindex], [role]').length, 0, 'no focusable or button items');
+    assert.strictEqual(this.$container.find(LEGEND_SELECTOR).attr('role'), undefined, 'no legend group role');
+});
+
 QUnit.test('ArrowRight on a legend item moves focus to the next item', function(assert) {
     this.createChart({ series: [SALES_SERIES, COSTS_SERIES] });
     const items = this.getLegendItems();
@@ -489,6 +760,66 @@ QUnit.test('legend item of a hidden series is described as hidden', function(ass
     assert.deepEqual(items.map((item) => item.getAttribute('aria-description')), [null, 'hidden']);
 });
 
+QUnit.test('legend item loses the description when customizeSeriesDescription is removed at runtime', function(assert) {
+    const chart = this.createChart({
+        series: [SALES_SERIES, COSTS_SERIES],
+        accessibility: { customizeSeriesDescription: (seriesInfo) => `${seriesInfo.seriesName} for the first quarter` }
+    });
+    assert.strictEqual(this.getLegendItems()[1].getAttribute('aria-description'), 'Costs for the first quarter', 'description at first');
+
+    chart.option('accessibility.customizeSeriesDescription', undefined);
+
+    assert.strictEqual(this.getLegendItems()[1].getAttribute('aria-description'), null);
+});
+
+QUnit.test('focused legend item keeps the focus when new data redraws the chart', function(assert) {
+    const chart = this.createChart({ dataSource: HALF_YEAR_DATA, series: [SALES_SERIES, COSTS_SERIES] });
+    this.getLegendItems()[1].focus();
+
+    chart.option('dataSource', RAISED_HALF_YEAR_DATA);
+
+    assert.strictEqual(document.activeElement, this.getLegendItems()[1]);
+});
+
+QUnit.test('legend item the user left is not focused again by a later redraw', function(assert) {
+    const chart = this.createChart({ dataSource: HALF_YEAR_DATA, series: [SALES_SERIES, COSTS_SERIES] });
+    const item = this.getLegendItems()[1];
+    item.focus();
+    item.blur();
+
+    chart.option('dataSource', RAISED_HALF_YEAR_DATA);
+
+    assert.strictEqual(document.activeElement, document.body);
+});
+
+QUnit.test('legend redraw does not take back the focus that onDrawn moved elsewhere, neither then nor on a later redraw', function(assert) {
+    const chart = this.createChart({ dataSource: HALF_YEAR_DATA, series: [SALES_SERIES, COSTS_SERIES] });
+    const button = $('<button>').appendTo('#qunit-fixture').get(0);
+    this.getLegendItems()[1].focus();
+    chart.option('onDrawn', () => button.focus());
+
+    chart.option('dataSource', RAISED_HALF_YEAR_DATA);
+    assert.strictEqual(document.activeElement, button, 'focus moved by onDrawn');
+
+    button.blur();
+    chart.option('onDrawn', null);
+    chart.option('dataSource', HALF_YEAR_DATA);
+    assert.strictEqual(document.activeElement, document.body, 'focus after a later redraw');
+});
+
+QUnit.test('legend item gets the customizeSeriesDescription of its series as the description', function(assert) {
+    this.createChart({
+        series: [SALES_SERIES, $.extend({ visible: false }, COSTS_SERIES)],
+        accessibility: { customizeSeriesDescription: (seriesInfo) => `${seriesInfo.seriesName} for the first quarter` }
+    });
+    const items = this.getLegendItems();
+
+    assert.deepEqual(items.map((item) => item.getAttribute('aria-description')), [
+        'Sales for the first quarter',
+        'Costs for the first quarter, hidden',
+    ]);
+});
+
 QUnit.test('focus stays on the legend item when its click hides the series and redraws the legend', function(assert) {
     this.createChart({
         series: [SALES_SERIES, COSTS_SERIES],
@@ -501,6 +832,16 @@ QUnit.test('focus stays on the legend item when its click hides the series and r
     const items = this.getLegendItems();
     assert.strictEqual(document.activeElement, items[1], 'focused item');
     assert.strictEqual(items[1].getAttribute('aria-description'), 'hidden', 'item state');
+});
+
+QUnit.test('legend click handler that moves the focus elsewhere keeps it there', function(assert) {
+    const button = $('<button>').appendTo('#qunit-fixture').get(0);
+    this.createChart({ series: [SALES_SERIES, COSTS_SERIES], onLegendClick: () => button.focus() });
+    this.getLegendItems()[1].focus();
+
+    this.pressKey('enter');
+
+    assert.strictEqual(document.activeElement, button);
 });
 
 QUnit.module('Click events from the keyboard', moduleSetup);
@@ -574,6 +915,215 @@ QUnit.test('polar chart: onPointClick, onArgumentAxisClick, onSeriesClick and on
     assert.deepEqual(this.getRaisingKeyNames(onLegendClick, keyEvents), ['legendEnter'], 'legend click');
 });
 
+QUnit.module('Scroll bar', moduleSetup);
+
+QUnit.test('scroll bar of a chart panned along the argument axis is a horizontal scroll bar in the tab order, named after the axis', function(assert) {
+    this.createScrollableChart({ argumentAxis: { visualRange: ['Jan', 'Feb'], title: 'Month' } });
+
+    assert.deepEqual(this.getAttributes(this.getScrollBar(), SCROLL_BAR_ATTRIBUTES), {
+        tabindex: '0',
+        role: 'scrollbar',
+        'aria-orientation': 'horizontal',
+        'aria-label': 'Argument axis Month',
+        'aria-valuemin': '0',
+        'aria-valuemax': '100',
+        'aria-valuenow': '0',
+        'aria-valuetext': 'Jan to Feb',
+    });
+});
+
+QUnit.test('scroll bar joins the tab order only while the argument axis can be panned and keyboard navigation is on', function(assert) {
+    const chart = this.createScrollableChart({ zoomAndPan: { argumentAxis: 'zoom' } });
+    assert.strictEqual(this.getScrollBar().getAttribute('tabindex'), null, 'not focusable without panning');
+
+    chart.option('zoomAndPan.argumentAxis', 'both');
+    assert.strictEqual(this.getScrollBar().getAttribute('tabindex'), '0', 'focusable once panning is on');
+
+    chart.option('keyboardNavigation.enabled', false);
+    assert.deepEqual(
+        this.getAttributes(this.getScrollBar(), SCROLL_BAR_ATTRIBUTES),
+        SCROLL_BAR_ATTRIBUTES.reduce((attributes, name) => $.extend(attributes, { [name]: null }), {}),
+        'all attributes removed with keyboard navigation off'
+    );
+});
+
+QUnit.test('ArrowRight and ArrowLeft move the visible range by one category, the thumb moves the same way and keeps the focus', function(assert) {
+    const chart = this.createScrollableChart();
+    const scrollBar = this.getScrollBar();
+    scrollBar.focus();
+    const startLeft = scrollBar.getBoundingClientRect().left;
+
+    this.pressKey('right');
+
+    assert.deepEqual(this.getArgumentRange(chart), { startValue: 'Feb', endValue: 'Mar' }, 'range after ArrowRight');
+    assert.strictEqual(scrollBar.getAttribute('aria-valuetext'), 'Feb to Mar', 'value text after ArrowRight');
+    assert.ok(scrollBar.getBoundingClientRect().left > startLeft, 'the thumb moved right');
+    assert.strictEqual(document.activeElement, scrollBar, 'the scroll bar keeps the focus');
+
+    this.pressKey('down');
+    assert.deepEqual(this.getArgumentRange(chart), { startValue: 'Feb', endValue: 'Mar' }, 'ArrowDown across a horizontal scroll bar changes nothing');
+
+    this.pressKey('left');
+    assert.deepEqual(this.getArgumentRange(chart), { startValue: 'Jan', endValue: 'Feb' }, 'range after ArrowLeft');
+});
+
+QUnit.test('End, Home, PageDown and PageUp move to the last range, the first range, the next page and the previous page', function(assert) {
+    const chart = this.createScrollableChart();
+    const scrollBar = this.getScrollBar();
+    scrollBar.focus();
+
+    const steps = ['end', 'home', 'pagedown', 'pageup'].map((key) => {
+        this.pressKey(key);
+        const range = this.getArgumentRange(chart);
+        return [key, range.startValue, range.endValue, scrollBar.getAttribute('aria-valuenow')];
+    });
+
+    assert.deepEqual(steps, [
+        ['end', 'May', 'Jun', '100'],
+        ['home', 'Jan', 'Feb', '0'],
+        ['pagedown', 'Mar', 'Apr', '50'],
+        ['pageup', 'Jan', 'Feb', '0'],
+    ]);
+});
+
+QUnit.test('keys that would move past the first range keep it, raise no zoom events and do not scroll the page', function(assert) {
+    const onZoomStart = sinon.spy();
+    const chart = this.createScrollableChart({ onZoomStart });
+    this.getScrollBar().focus();
+
+    const keyEvents = ['Home', 'ArrowLeft', 'PageUp'].map((key) => this.dispatchKeyDown(key));
+
+    assert.deepEqual(this.getArgumentRange(chart), { startValue: 'Jan', endValue: 'Feb' }, 'range');
+    assert.strictEqual(onZoomStart.callCount, 0, 'no zoom events');
+    assert.deepEqual(keyEvents.map((event) => event.defaultPrevented), [true, true, true], 'the page does not scroll');
+});
+
+QUnit.test('keys the scroll bar does not use are left to the browser', function(assert) {
+    const onZoomStart = sinon.spy();
+    this.createScrollableChart({ onZoomStart });
+    this.getScrollBar().focus();
+
+    const keyEvents = ['ArrowDown', 'Tab', 'a'].map((key) => this.dispatchKeyDown(key));
+
+    assert.strictEqual(onZoomStart.callCount, 0, 'no zoom events');
+    assert.deepEqual(keyEvents.map((event) => event.defaultPrevented), [false, false, false], 'default actions kept');
+});
+
+QUnit.test('on a numeric axis with points farther apart than the visible range, ArrowRight moves the range by a tenth of its length', function(assert) {
+    const chart = this.createScrollableChart({
+        dataSource: [0, 50, 100].map((month) => ({ month, sales: month })),
+        argumentAxis: { visualRange: [0, 20] }
+    });
+    this.getScrollBar().focus();
+
+    this.pressKey('right');
+
+    const { startValue, endValue } = this.getArgumentRange(chart);
+    assert.deepEqual([startValue, endValue].map((value) => Math.round(value)), [2, 22]);
+});
+
+QUnit.test('on a numeric axis the value text and the summary read the range bounds one digit finer than the label step', function(assert) {
+    const chart = this.createScrollableChart({
+        dataSource: [0, 50, 100].map((month) => ({ month, sales: month })),
+        argumentAxis: { visualRange: [0, 20] }
+    });
+    const scrollBar = this.getScrollBar();
+    scrollBar.focus();
+
+    this.pressKey('right');
+
+    const { startValue, endValue } = this.getArgumentRange(chart);
+    assert.ok(startValue > 2 && startValue < 2.05, `the range starts just past 2: ${startValue}`);
+    assert.ok(endValue > 22 && endValue < 22.05, `the range ends just past 22: ${endValue}`);
+    assert.strictEqual(scrollBar.getAttribute('aria-valuetext'), '2 to 22', 'value text');
+
+    this.focusChart();
+
+    const summary = this.getChartElement().getAttribute('aria-label');
+    assert.ok(summary.includes('. Argument axis, from 2 to 22.'), summary);
+});
+
+QUnit.test('rotated chart has a vertical scroll bar: ArrowDown moves the thumb down, ArrowRight changes nothing', function(assert) {
+    const chart = this.createScrollableChart({ rotated: true, argumentAxis: { visualRange: ['Mar', 'Apr'] } });
+    const scrollBar = this.getScrollBar();
+    scrollBar.focus();
+    const startTop = scrollBar.getBoundingClientRect().top;
+    assert.strictEqual(scrollBar.getAttribute('aria-orientation'), 'vertical', 'orientation');
+
+    this.pressKey('right');
+    assert.deepEqual(this.getArgumentRange(chart), { startValue: 'Mar', endValue: 'Apr' }, 'ArrowRight changes nothing');
+
+    this.pressKey('down');
+    assert.ok(scrollBar.getBoundingClientRect().top > startTop, 'the thumb moved down');
+    assert.notDeepEqual(this.getArgumentRange(chart), { startValue: 'Mar', endValue: 'Apr' }, 'the range changed');
+});
+
+QUnit.test('scrolling from the keyboard raises onZoomStart and onZoomEnd once, with the key event and the new range', function(assert) {
+    const onZoomStart = sinon.spy();
+    const onZoomEnd = sinon.spy();
+    this.createScrollableChart({ onZoomStart, onZoomEnd });
+    this.getScrollBar().focus();
+
+    const keyEvent = this.dispatchKeyDown('ArrowRight');
+
+    assert.strictEqual(onZoomStart.callCount, 1, 'onZoomStart is raised once');
+    assert.strictEqual(onZoomEnd.callCount, 1, 'onZoomEnd is raised once');
+    assert.strictEqual(this.findKeyboardEvent(onZoomStart.lastCall.args[0].event), keyEvent, 'onZoomStart gets the key event');
+    assert.strictEqual(this.findKeyboardEvent(onZoomEnd.lastCall.args[0].event), keyEvent, 'onZoomEnd gets the key event');
+    assert.strictEqual(onZoomEnd.lastCall.args[0].actionType, 'pan', 'action type');
+    const { startValue, endValue } = onZoomEnd.lastCall.args[0].range;
+    assert.deepEqual({ startValue, endValue }, { startValue: 'Feb', endValue: 'Mar' }, 'new range');
+    assert.ok(keyEvent.defaultPrevented, 'the page does not scroll');
+});
+
+QUnit.test('focused scroll bar keeps the focus when new data or a visual range set from code redraws the chart', function(assert) {
+    const chart = this.createScrollableChart();
+    const scrollBar = this.getScrollBar();
+    scrollBar.focus();
+
+    chart.option('dataSource', RAISED_HALF_YEAR_DATA);
+    assert.strictEqual(document.activeElement, scrollBar, 'focus after new data');
+
+    chart.getArgumentAxis().visualRange(['Mar', 'Apr']);
+    assert.strictEqual(document.activeElement, scrollBar, 'focus after the visual range change');
+    assert.strictEqual(scrollBar.getAttribute('aria-valuetext'), 'Mar to Apr', 'value text');
+});
+
+QUnit.test('scroll bar the user left is not focused again by a later redraw', function(assert) {
+    const chart = this.createScrollableChart();
+    const scrollBar = this.getScrollBar();
+    scrollBar.focus();
+    scrollBar.blur();
+
+    chart.option('dataSource', RAISED_HALF_YEAR_DATA);
+
+    assert.strictEqual(document.activeElement, document.body);
+});
+
+QUnit.test('redraw does not take back the focus that onDrawn moved elsewhere, neither then nor on a later redraw', function(assert) {
+    const chart = this.createScrollableChart();
+    const button = $('<button>').appendTo('#qunit-fixture').get(0);
+    this.getScrollBar().focus();
+    chart.option('onDrawn', () => button.focus());
+
+    chart.option('dataSource', RAISED_HALF_YEAR_DATA);
+    assert.strictEqual(document.activeElement, button, 'focus moved by onDrawn');
+
+    button.blur();
+    chart.option('onDrawn', null);
+    chart.option('dataSource', HALF_YEAR_DATA);
+    assert.strictEqual(document.activeElement, document.body, 'focus after a later redraw');
+});
+
+QUnit.test('onZoomStart that cancels the scroll keeps the visible range', function(assert) {
+    const chart = this.createScrollableChart({ onZoomStart: (e) => { e.cancel = true; } });
+    this.getScrollBar().focus();
+
+    this.pressKey('right');
+
+    assert.deepEqual(this.getArgumentRange(chart), { startValue: 'Jan', endValue: 'Feb' });
+});
+
 QUnit.module('Focus ring', $.extend({}, moduleSetup, {
     beforeEach: function() {
         moduleSetup.beforeEach.call(this);
@@ -584,6 +1134,37 @@ QUnit.module('Focus ring', $.extend({}, moduleSetup, {
         moduleSetup.afterEach.call(this);
     }
 }));
+
+QUnit.test('focused point shows its hover style and tooltip; Escape hides both and keeps the point selected', function(assert) {
+    const chart = this.createChart({ tooltip: { enabled: true }, onPointClick: (e) => e.target.select() });
+    const focusedPoint = chart.getAllSeries()[0].getPointsByArg('Feb')[0];
+    this.focusChart();
+
+    this.pressKeys(['right', 'right', 'enter']);
+
+    assert.ok(focusedPoint.isHovered(), 'the focused point is hovered');
+    assert.strictEqual($(TOOLTIP_SELECTOR).text().trim(), '2', 'its tooltip is shown');
+    assert.ok(focusedPoint.isSelected(), 'Enter selected it');
+
+    this.pressKey('esc');
+
+    assert.notOk(focusedPoint.isHovered(), 'not hovered after Escape');
+    assert.strictEqual($(TOOLTIP_SELECTOR).length, 0, 'no tooltip after Escape');
+    assert.ok(focusedPoint.isSelected(), 'still selected after Escape');
+});
+
+QUnit.test('after new data the tooltip moves to the new point at the focused argument, and Escape hides it', function(assert) {
+    const chart = this.createChart({ tooltip: { enabled: true } });
+    this.focusChart();
+    this.pressKeys(['right', 'right']);
+
+    chart.option('dataSource', RAISED_HALF_YEAR_DATA.slice(0, 3));
+    const tooltipText = $(TOOLTIP_SELECTOR).text().trim();
+    this.pressKey('esc');
+
+    assert.strictEqual(tooltipText, '20', 'the tooltip shows the new value at Feb');
+    assert.strictEqual($(TOOLTIP_SELECTOR).length, 0, 'no tooltip after Escape');
+});
 
 QUnit.test('ring of a point marker is a circle 3px outside the hovered marker, in the title color over the chart background', function(assert) {
     const chart = this.createChart({ title: 'Sales', theme: 'generic.dark', containerBackgroundColor: '#123456' });
@@ -681,6 +1262,47 @@ QUnit.test('ring of a legend item leaves the item text uncovered and replaces th
 
     this.checkRingAroundEdge(assert, FOCUS_RING_SELECTOR, this.findVisibleEdge(text, this.getCenter(text), RIGHT), RIGHT, titleColor);
     assert.strictEqual(getComputedStyle(item).outlineStyle, 'none', 'no browser outline');
+});
+
+QUnit.test('ring of the focused scroll bar runs 3px outside the thumb, follows it and goes away with the focus', function(assert) {
+    this.createScrollableChart({ title: 'Sales' });
+    const scrollBar = this.getScrollBar();
+    const titleColor = getComputedStyle(this.$container.find('.dxc-title text').get(0)).fill;
+    scrollBar.focus();
+
+    this.checkRingAroundEdge(assert, FOCUS_RING_SELECTOR, this.findVisibleEdge(scrollBar, this.getCenter(scrollBar), DOWN), DOWN, titleColor);
+    assert.strictEqual(getComputedStyle(scrollBar).outlineStyle, 'none', 'no browser outline');
+
+    this.pressKey('end');
+
+    this.checkRingAroundEdge(assert, FOCUS_RING_SELECTOR, this.findVisibleEdge(scrollBar, this.getCenter(scrollBar), LEFT), LEFT, titleColor);
+
+    this.focusChart();
+    assert.strictEqual(this.$container.find(FOCUS_RING_SELECTOR).length, 0, 'no ring after the focus left the scroll bar');
+});
+
+QUnit.test('ring of a scroll bar at the top edge of the chart stays inside the chart', function(assert) {
+    this.createScrollableChart({ legend: { visible: false }, scrollBar: { visible: true, position: 'top', offset: 0 } });
+    const scrollBar = this.getScrollBar();
+    const chartTop = this.getChartElement().getBoundingClientRect().top;
+    assert.strictEqual(scrollBar.getBoundingClientRect().top, chartTop, 'the thumb touches the chart top');
+
+    scrollBar.focus();
+
+    const ringTops = this.getStrokedShapes(FOCUS_RING_SELECTOR).map((shape) => shape.getBoundingClientRect().top);
+    assert.ok(ringTops.length > 0, 'the ring is drawn');
+    assert.ok(ringTops.every((top) => top >= chartTop), 'no ring line above the chart');
+});
+
+QUnit.test('ring of the scroll bar comes back with the focus after new data redraws the chart', function(assert) {
+    const chart = this.createScrollableChart({ title: 'Sales' });
+    const scrollBar = this.getScrollBar();
+    const titleColor = getComputedStyle(this.$container.find('.dxc-title text').get(0)).fill;
+    scrollBar.focus();
+
+    chart.option('dataSource', RAISED_HALF_YEAR_DATA);
+
+    this.checkRingAroundEdge(assert, FOCUS_RING_SELECTOR, this.findVisibleEdge(scrollBar, this.getCenter(scrollBar), DOWN), DOWN, titleColor);
 });
 
 QUnit.test('export button focused from the keyboard gets a ring 3px outside the button over the export background color', function(assert) {

@@ -286,10 +286,12 @@ const DxAccessibilityConfig = {
     "update:isActive": null,
     "update:hoveredElement": null,
     "update:customizePointDescription": null,
+    "update:customizeSeriesDescription": null,
     "update:description": null,
   },
   props: {
     customizePointDescription: Function as PropType<((pointInfo: any) => string)>,
+    customizeSeriesDescription: Function as PropType<((seriesInfo: { seriesColor: string, seriesIndex: number, seriesName: any }) => string)>,
     description: String
   }
 };

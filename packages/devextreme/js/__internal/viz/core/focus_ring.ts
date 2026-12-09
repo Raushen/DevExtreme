@@ -52,6 +52,20 @@ function getStrokeAttributes(stroke: FocusRingStroke): Record<string, string | n
   return { fill: 'none', stroke: stroke.color, 'stroke-width': stroke.width };
 }
 
+function keepInBounds(value: number, size: number, reach: number): number {
+  return Math.min(Math.max(value, reach), size - reach);
+}
+
+export function fitFocusRingBox(box: BBox, bounds: FocusRingBounds): BBox {
+  const left = keepInBounds(box.x, bounds.width, FOCUS_RING_LINE_OUTER_OFFSET);
+  const top = keepInBounds(box.y, bounds.height, FOCUS_RING_LINE_OUTER_OFFSET);
+  const right = keepInBounds(box.x + box.width, bounds.width, FOCUS_RING_LINE_OUTER_OFFSET);
+  const bottom = keepInBounds(box.y + box.height, bounds.height, FOCUS_RING_LINE_OUTER_OFFSET);
+  return {
+    x: left, y: top, width: right - left, height: bottom - top,
+  };
+}
+
 export function drawRectFocusRing(
   renderer: RendererInstance,
   group: SvgElementInstance,
@@ -140,4 +154,126 @@ export function drawArcFocusRing(
       arc.endAngle,
     ).attr({ ...getStrokeAttributes(stroke), 'stroke-linejoin': 'round' }).append(group);
   });
+}
+
+type PolygonPoint = [number, number];
+
+const SHARP_CORNER_MITER_LIMIT = 0.5;
+
+function toPolygonPoints(coords: number[]): PolygonPoint[] {
+  const points: PolygonPoint[] = [];
+  for (let index = 0; index + 1 < coords.length; index += 2) {
+    const point: PolygonPoint = [coords[index], coords[index + 1]];
+    const previous = points[points.length - 1];
+    if (!previous || previous[0] !== point[0] || previous[1] !== point[1]) {
+      points.push(point);
+    }
+  }
+  const [first] = points;
+  const last = points[points.length - 1];
+  if (points.length > 1 && first[0] === last[0] && first[1] === last[1]) {
+    points.pop();
+  }
+  return points;
+}
+
+function getPolygonOrientation(points: PolygonPoint[]): number {
+  const doubleArea = points.reduce((sum, [x, y], index) => {
+    const [nextX, nextY] = points[(index + 1) % points.length];
+    return sum + x * nextY - nextX * y;
+  }, 0);
+  return doubleArea >= 0 ? 1 : -1;
+}
+
+function getOutwardNormal(
+  from: PolygonPoint,
+  to: PolygonPoint,
+  orientation: number,
+): PolygonPoint {
+  const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  const dx = (to[0] - from[0]) / length;
+  const dy = (to[1] - from[1]) / length;
+  return [dy * orientation, -dx * orientation];
+}
+
+function offsetPolygon(coords: number[], distance: number): number[] {
+  const points = toPolygonPoints(coords);
+  const orientation = getPolygonOrientation(points);
+  return points.flatMap((point, index) => {
+    const previous = points[(index + points.length - 1) % points.length];
+    const next = points[(index + 1) % points.length];
+    const [n1x, n1y] = getOutwardNormal(previous, point, orientation);
+    const [n2x, n2y] = getOutwardNormal(point, next, orientation);
+    const miterDenominator = 1 + n1x * n2x + n1y * n2y;
+    if (miterDenominator < SHARP_CORNER_MITER_LIMIT) {
+      return [
+        point[0] + n1x * distance, point[1] + n1y * distance,
+        point[0] + n2x * distance, point[1] + n2y * distance,
+      ];
+    }
+    return [
+      point[0] + ((n1x + n2x) / miterDenominator) * distance,
+      point[1] + ((n1y + n2y) / miterDenominator) * distance,
+    ];
+  });
+}
+
+export function drawPolygonFocusRing(
+  renderer: RendererInstance,
+  group: SvgElementInstance,
+  coords: number[],
+  colors: FocusRingColors,
+  bounds: FocusRingBounds,
+  edgeOffset = 0,
+): void {
+  const reach = edgeOffset + FOCUS_RING_LINE_OUTER_OFFSET;
+  const coordsInBounds = coords.map((value, index) => keepInBounds(
+    value,
+    index % 2 === 0 ? bounds.width : bounds.height,
+    reach,
+  ));
+  getStrokes(colors).forEach((stroke) => {
+    renderer.path(offsetPolygon(coordsInBounds, edgeOffset + stroke.offset), 'area')
+      .attr({ ...getStrokeAttributes(stroke), 'stroke-linejoin': 'round' })
+      .append(group);
+  });
+}
+
+export function drawOutlineFocusRing(
+  renderer: RendererInstance,
+  group: SvgElementInstance,
+  outline: string,
+  box: BBox,
+  colors: FocusRingColors,
+  edgeOffset = 0,
+): SvgElementInstance {
+  const margin = edgeOffset + FOCUS_RING_HALO_WIDTH + FOCUS_RING_OUTER_GAP;
+  const left = box.x - margin;
+  const top = box.y - margin;
+  const right = box.x + box.width + margin;
+  const bottom = box.y + box.height + margin;
+  const outsideOfOutline = renderer.clipShape(renderer.path, [[], 'area']);
+  outsideOfOutline.attr({
+    d: `M ${left} ${top} H ${right} V ${bottom} H ${left} Z ${outline}`,
+    'clip-rule': 'evenodd',
+  });
+  group.attr({ 'clip-path': outsideOfOutline.id });
+
+  const bands = [
+    { color: colors.halo, reach: FOCUS_RING_HALO_WIDTH },
+    { color: colors.ring, reach: FOCUS_RING_LINE_OUTER_OFFSET },
+    { color: colors.halo, reach: FOCUS_RING_GAP },
+  ];
+  bands.forEach(({ color, reach }) => {
+    renderer.path([], 'area')
+      .attr({
+        d: outline,
+        fill: 'none',
+        stroke: color,
+        'stroke-width': (edgeOffset + reach) * 2,
+        'stroke-linejoin': 'round',
+      })
+      .append(group);
+  });
+  return outsideOfOutline;
 }

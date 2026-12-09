@@ -114,6 +114,7 @@ const PolarChart = memo(
 // PolarChart
 type IAccessibilityProps = React.PropsWithChildren<{
   customizePointDescription?: ((pointInfo: any) => string) | undefined;
+  customizeSeriesDescription?: ((seriesInfo: { seriesColor: string, seriesIndex: number, seriesName: any }) => string) | undefined;
   description?: string | undefined;
 }>
 const _componentAccessibility = (props: IAccessibilityProps) => {

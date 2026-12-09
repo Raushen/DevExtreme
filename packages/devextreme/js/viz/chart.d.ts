@@ -306,7 +306,7 @@ export type TooltipShownEvent = EventInfo<dxChart> & TooltipInfo<chartPointObjec
  * @type object
  * @inherits Cancelable,NativeEventInfo
  */
-export type ZoomEndEvent = Cancelable & NativeEventInfo<dxChart, MouseEvent | TouchEvent> & {
+export type ZoomEndEvent = Cancelable & NativeEventInfo<dxChart, KeyboardEvent | MouseEvent | TouchEvent> & {
     /** @docid _viz_chart_ZoomEndEvent.rangeStart */
     readonly rangeStart: Date | number;
     /** @docid _viz_chart_ZoomEndEvent.rangeEnd */
@@ -334,7 +334,7 @@ export type ZoomEndEvent = Cancelable & NativeEventInfo<dxChart, MouseEvent | To
  * @type object
  * @inherits Cancelable,NativeEventInfo
  */
-export type ZoomStartEvent = Cancelable & NativeEventInfo<dxChart, MouseEvent | TouchEvent> & {
+export type ZoomStartEvent = Cancelable & NativeEventInfo<dxChart, KeyboardEvent | MouseEvent | TouchEvent> & {
     /** @docid _viz_chart_ZoomStartEvent.axis */
     readonly axis: chartAxisObject;
     /** @docid _viz_chart_ZoomStartEvent.range */

@@ -422,7 +422,6 @@ export interface BaseChart extends DataSourcePluginMembers, TooltipPluginMembers
   _legendDataField: string;
   _legendGroup: SvgElementInstance;
   _legendItemTextField: string;
-  _keyboardNavigation: ChartKeyboardNavigation | null;
   _legend: InstanceType<typeof Legend>;
   _needHandleRenderComplete: boolean;
   _panesBackgroundGroup: SvgElementInstance;
@@ -517,7 +516,6 @@ export class BaseChart extends BaseWidget {
     this._createHtmlStructure();
     this._createLegend();
     this._createTracker();
-    this._keyboardNavigation = new ChartKeyboardNavigation(this);
     this._needHandleRenderComplete = true;
     this.layoutManager = new LayoutManager();
     this._createScrollBar();
@@ -635,7 +633,6 @@ export class BaseChart extends BaseWidget {
 
     disposeObjectsInArray.call(this, 'series');
 
-    disposeObject('_keyboardNavigation');
     disposeObject('_tracker');
     disposeObject('_crosshair');
 
@@ -952,7 +949,6 @@ export class BaseChart extends BaseWidget {
     if (this._seriesElementsDrawn) {
       this._seriesElementsDrawn = false;
       this._drawn();
-      this._keyboardNavigation?.refresh();
       this._renderCompleteHandler();
     }
   }
@@ -1244,13 +1240,8 @@ export class BaseChart extends BaseWidget {
     this._processRefreshData(REINIT_REFRESH_ACTION);
   }
 
-  _change_ACCESSIBILITY(): void {
-    this._keyboardNavigation?.refresh();
-  }
-
-  _change_DISABLED(): void {
-    super._change_DISABLED();
-    this._change(['ACCESSIBILITY']);
+  _createKeyboardNavigation(): ChartKeyboardNavigation {
+    return new ChartKeyboardNavigation(this);
   }
 
   _change_FORCE_DRAWING(): void {
@@ -1666,15 +1657,12 @@ setupWidgetPrototype(BaseChart, {
     customizeLabel: 'REFRESH_SERIES_REINIT',
 
     scrollBar: 'SCROLL_BAR',
-
-    accessibility: 'ACCESSIBILITY',
-    keyboardNavigation: 'ACCESSIBILITY',
   },
 
   _optionChangesOrder: ['ROTATED', 'PALETTE', 'REFRESH_SERIES_REINIT', 'USE_SPIDER_WEB', 'AXES_AND_PANES', 'INIT', 'REINIT', 'DATA_SOURCE', 'REFRESH_SERIES_DATA_INIT', 'DATA_INIT', 'FORCE_DATA_INIT', 'REFRESH_AXES', 'CORRECT_AXIS'],
 
   _customChangesOrder: ['ANIMATION', 'REFRESH_SERIES_FAMILIES', 'FORCE_FIRST_DRAWING', 'FORCE_DRAWING',
-    'FORCE_RENDER', 'VISUAL_RANGE', 'SCROLL_BAR', 'REINIT', 'REFRESH', 'FULL_RENDER', 'ACCESSIBILITY'],
+    'FORCE_RENDER', 'VISUAL_RANGE', 'SCROLL_BAR', 'REINIT', 'REFRESH', 'FULL_RENDER'],
 
   _resetAxesAnimation: noop,
 

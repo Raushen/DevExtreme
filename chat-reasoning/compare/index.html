@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><title>Рассуждения в Chat: шаблон и встроенный вид</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../css/dx.fluent.blue.light.css">
+<script src="../../vendor/jquery.min.js"></script>
+<script src="../js/dx.all.js"></script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="dx-viewport">
+<header>
+  <nav><a href="../">Рассуждения в Chat</a></nav>
+  <h1>Один и тот же ответ модели в трёх чатах</h1>
+  <p>Нажмите «Запустить» и, пока идёт ответ, попробуйте раскрыть «Thinking...» в каждом чате.</p>
+  <div class="controls">
+    <button id="run" type="button">Запустить</button>
+    <label>Ответ <select id="recording"><option value="jugs-medium">длинный, три шага</option><option value="balls-low">короткий, один шаг</option><option value="knights-high">модель не прислала рассуждений</option></select></label>
+    <button id="stop" type="button" disabled>Остановить ответ</button>
+  </div>
+</header>
+<main>
+  <section data-kind="naive"><h2>1. Простой шаблон</h2><p>Рассуждения и ответ рисует шаблон из полей сообщения.</p><div class="chat"></div><details><summary></summary><pre></pre></details></section>
+  <section data-kind="careful"><h2>2. Аккуратный шаблон</h2><p>Панель целиком пишет приложение и хранит её у себя.</p><div class="chat"></div><details><summary></summary><pre></pre></details></section>
+  <section data-kind="builtin"><h2>3. Встроенный вид</h2><p>Приложение передаёт поле <code>reasoning</code>, панель рисует Chat.</p><div class="chat"></div><details><summary></summary><pre></pre></details></section>
+</main>
+<script type="module" src="index.js"></script>
+</body></html>

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Рассуждения модели в Chat</title>
+<link rel="icon" href="data:,">
+<link rel="dx-theme" href="css/dx.fluent.blue.light.css" data-theme="fluent.blue.light" data-active="true">
+<link rel="dx-theme" href="css/dx.fluent.blue.dark.css" data-theme="fluent.blue.dark">
+<link rel="dx-theme" href="css/dx.fluent-next.blue.light.css" data-theme="fluent-next.blue.light">
+<link rel="dx-theme" href="css/dx.fluent-next.blue.dark.css" data-theme="fluent-next.blue.dark">
+<link rel="dx-theme" href="css/dx.material.blue.light.css" data-theme="material.blue.light">
+<link rel="dx-theme" href="css/dx.light.css" data-theme="generic.light">
+<script src="../vendor/jquery.min.js"></script>
+<script src="js/dx.all.js"></script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="dx-viewport dx-theme-background-color">
+<div class="page dx-theme-text-color">
+  <nav><a href="../">Все страницы</a></nav>
+  <h1>Рассуждения модели в Chat</h1>
+  <p class="lead">Проба встроенного вида. Выберите вопрос над полем ввода и, пока идёт ответ, раскройте «Thinking...».</p>
+  <div class="controls">
+    <label>Тема
+      <select id="theme" autocomplete="off">
+        <option value="fluent.blue.light">Fluent Light</option>
+        <option value="fluent.blue.dark">Fluent Dark</option>
+        <option value="fluent-next.blue.light">Fluent Next Light</option>
+        <option value="fluent-next.blue.dark">Fluent Next Dark</option>
+        <option value="material.blue.light">Material Light</option>
+        <option value="generic.light">Generic Light</option>
+      </select>
+    </label>
+    <label><input id="rtl" type="checkbox" autocomplete="off"> Справа налево</label>
+    <button id="stop" type="button" disabled>Остановить ответ</button>
+  </div>
+  <main>
+    <div id="chat"></div>
+    <aside>
+      <h2>Что пишет приложение</h2>
+      <pre id="code"></pre>
+      <h2>Поля и настройка</h2>
+      <table>
+        <tr><td><code>reasoning.text</code></td><td>текст рассуждений; строки <code>**Title**</code> становятся названиями шагов</td></tr>
+        <tr><td><code>reasoning.duration</code></td><td>секунды для сообщений из истории; без него Chat измеряет время сам</td></tr>
+        <tr><td><code>reasoning.isCompleted</code></td><td>рассуждения закончились, хотя ответа нет: его остановили или случилась ошибка</td></tr>
+        <tr><td><code>reasoningOptions. showInMessageTemplate</code></td><td>показывать панель и при своём <code>messageTemplate</code></td></tr>
+      </table>
+      <p>Ответы и рассуждения настоящие, но записаны заранее: страница не обращается к модели. Паузы сохранены.</p>
+      <p><a href="compare/">Сравнение с двумя шаблонами</a></p>
+      <p><a href="https://github.com/Raushen/DevExtreme/tree/27_1_chat_reasoning_spike">Код реализации</a></p>
+    </aside>
+  </main>
+</div>
+<script type="module" src="index.js"></script>
+</body>
+</html>
